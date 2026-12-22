@@ -1,38 +1,27 @@
-name: Update NUA:NU 03
-on: push
+name: Publish NUA:NU
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 jobs:
-  replace:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Verify and replace 03.gif
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          for attempt in {1..48}; do
-            asset=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft and .name=="NUA:NU assets") | .assets[] | select(.state=="uploaded" and (.name=="03.gif.zip" or .name=="03.gif")) | .url' | tail -1)
-            if [ -n "$asset" ]; then break; fi
-            sleep 8
-          done
-          test -n "$asset"
-          gh api "$asset" -H 'Accept: application/octet-stream' > incoming
-          python3 - <<'PY'
-          import zipfile,hashlib,re
-          from pathlib import Path
-          data=zipfile.ZipFile('incoming').read('03.gif') if zipfile.is_zipfile('incoming') else Path('incoming').read_bytes()
-          assert hashlib.sha256(data).hexdigest()=='8d0bfa19df6584b3e750101f9eb799881f53fd0e5d075b0ce7cae4909920e7ce'
-          Path('site/03.gif').write_bytes(data)
-          html=Path('site/index.html')
-          s,n=re.subn(r'src="03[.]gif[^"]*" width="[0-9]+" height="[0-9]+"','src="03.gif?v=8d0bfa19df65" width="860" height="1836"',html.read_text())
-          assert n==1 and s.count('<img ')==33
-          html.write_text(s)
-          PY
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add site/03.gif site/index.html
-          git commit -m "Replace 03.gif and update its height and cache version"
-          git push origin HEAD:main
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
