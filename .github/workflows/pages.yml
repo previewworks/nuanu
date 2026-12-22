@@ -12,6 +12,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Play section 07 at half speed in the published site
+        run: |
+          node <<'JS'
+          const fs = require('node:fs'), assert = require('node:assert/strict')
+          let html = fs.readFileSync('site/index.html','utf8')
+          for (const [name, count] of [['07_1.gif',136],['07_2.gif',112],['07_3.gif',130]]) {
+            const file = 'site/'+name, data = fs.readFileSync(file)
+            const palette = flag => (flag & 128) ? 6 << (flag & 7) : 0
+            let frames = 0, i = 13 + palette(data[10])
+            while (data[i] !== 0x3b) {
+              if (data[i] === 0x21) {
+                if (data[i+1] === 0xf9) {
+                  assert.equal(data[i+2],4)
+                  assert.equal(data.readUInt16LE(i+4),3)
+                  data.writeUInt16LE(6,i+4)
+                  frames++
+                }
+                i += 2
+              } else {
+                assert.equal(data[i],0x2c)
+                i += 11 + palette(data[i+9])
+              }
+              while (data[i]) i += 1 + data[i]
+              i++
+            }
+            assert.equal(frames,count)
+            assert.ok(html.includes('src="'+name+'"'))
+            html = html.replace('src="'+name+'"','src="'+name+'?v=60ms"')
+            fs.writeFileSync(file,data)
+            console.log(name, frames, frames*60, 'ms')
+          }
+          fs.writeFileSync('site/index.html',html)
+          JS
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -24,4 +57,6 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+
 
