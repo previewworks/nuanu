@@ -45,6 +45,70 @@ jobs:
           }
           fs.writeFileSync('site/index.html',html)
           JS
+      - name: Build lightweight media for phones
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          cd site
+          node <<'MEDIA'
+          const fs=require('fs'), run=require('child_process').execFileSync
+          const size=f=>fs.statSync(f).size
+          let before=0, after=0, count=0, timings=[]
+          let html=fs.readFileSync('index.html','utf8').replace(/<style>\.edge07.*?<\/style>/,'').replace(/<div class="edge07">(.*?)<\/div>/,'$1')
+          html=html.replace(/<img src="([\w-]+)\.(gif|png)[^"]*" width="(\d+)" height="(\d+)"[^>]*>/g,(tag,id,ext,w,h)=>{
+            const input=id+'.'+ext, cover=id+'.webp', film=id+'.mp4'
+            before+=size(input)
+            const gif=ext==='gif'
+            const border=id==='07_1'?'format=gbrp,fillborders=right=22:mode=mirror,':''
+            const ff=(...args)=>run('ffmpeg',['-v','error','-y',...(gif?['-ignore_loop','1']:[]),'-i',input,...args])
+            ff('-vf',border+'format=yuv420p','-frames:v','1','-c:v','libwebp','-quality',gif?'83':'90',cover)
+            after+=size(cover)
+            const img=tag.replace(/src="[^"]*"/,'src="'+cover+'"')
+            if(!gif)return img
+            ff('-vf',border+'scale=860:trunc(ih/2)*2:flags=lanczos,format=yuv420p,setsar=1','-an','-fps_mode','vfr','-enc_time_base','1:100','-c:v','libx264','-preset','veryfast','-crf','21','-movflags','+faststart',film)
+            const seconds=Number(run('ffprobe',['-v','error','-show_entries','format=duration','-of','csv=p=0',film]).toString())
+            if(!seconds)throw Error(input)
+            if(id.startsWith('07_'))timings.push(id+' '+seconds+'s')
+            after+=size(film); count++
+            console.log(id, size(input), size(film), seconds)
+            return '<div class="clip">'+img+'<video data-src="'+film+'" muted playsinline loop preload="none" aria-hidden="true"></video><button hidden aria-label="영상 재생">▶</button></div>'
+          })
+          if(count!==22 || html.includes('.gif'))throw Error('Unexpected media list')
+          html=html.replace('</head>',`<style>
+          .clip{position:relative}
+          video{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:0;pointer-events:none}
+          video.ready{opacity:1}
+          button{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:0;background:#0009;color:white;width:46px;height:46px;border-radius:50%}
+          </style></head>`)
+          html=html.replace('</body>',`<script>
+          const near=new IntersectionObserver(entries=>{
+            for(const {target:v,isIntersecting:on} of entries){
+              if(on&&!v.hasAttribute('src')){v.preload='auto';v.src=v.dataset.src}
+            }
+          },{rootMargin:'450px 0px'})
+          const visible=new IntersectionObserver(entries=>{
+            for(const {target:v,isIntersecting:on} of entries){
+              v.active=on
+              if(on)v.start()
+              else v.pause()
+            }
+          })
+          for(const v of document.querySelectorAll('video')){
+            const b=v.nextElementSibling
+            v.muted=true
+            v.start=()=>{
+              if(!v.hasAttribute('src'))v.src=v.dataset.src
+              v.play().catch(e=>{if(v.active&&e.name!=='AbortError')b.hidden=false})
+            }
+            b.onclick=()=>{if(v.error)v.load();v.start()}
+            v.onplaying=()=>{v.classList.add('ready');b.hidden=true}
+            v.onerror=()=>{v.classList.remove('ready');b.hidden=false}
+            near.observe(v);visible.observe(v)
+          }
+          </script></body>`)
+          fs.writeFileSync('index.html',html)
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Media bytes '+before+' → '+after+' • '+count+' clips • '+timings.join(', ')+'\n')
+          MEDIA
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
