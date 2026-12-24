@@ -55,6 +55,13 @@ jobs:
           const size=f=>fs.statSync(f).size
           let before=0, after=0, count=0, timings=[]
           let html=fs.readFileSync('index.html','utf8').replace(/<style>\.edge07.*?<\/style>/,'').replace(/<div class="edge07">(.*?)<\/div>/,'$1')
+          const take=id=>html.split('\n').find(s=>s.startsWith('<img src="'+id+'.gif'))
+          const one=take('07_1'),two=take('07_2'),three=take('07_3'),tip=take('06-1')
+          if(!one||!two||!three||!tip)throw Error('Missing section')
+          const heading='<div class="hands" role="group" aria-label="전문가의 손맛과 엄지의 압을 그대로 재현한">'+one.replace('NUA:NU 07_1','전문가의 손맛과 엄지의 압을 그대로 재현한')+'<svg class="han" viewBox="0 0 860 1104" aria-hidden="true"><path fill="#372d29" fill-rule="evenodd" d="M564 190h7v5h11v5h-29v-5h11z M567.5 201.5a12.2 9.1 0 1 0 0 18.2 12.2 9.1 0 1 0 0-18.2M567.5 206.6a5.6 4 0 1 1 0 8 5.6 4 0 1 1 0-8 M585 190h6.7v13h6.4v5.6h-6.4V226H585z M561 222h6.8v9.8H593v5.6h-32z"/></svg></div>'
+          html=html.replace(one,'').replace(two,'').replace(three,'').replace(tip,heading+'<div class="massage-end">'+two+'</div>'+tip)
+          html=html.replace('</head>','<style>.hands{position:relative}.han{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.massage-end{aspect-ratio:860/931;background:white;overflow:hidden}.massage-end .clip{clip-path:inset(0 0 3.699137% 0)}</style></head>')
+          fs.unlinkSync('07_3.gif')
           html=html.replace(/<img src="([\w-]+)\.(gif|png)[^"]*" width="(\d+)" height="(\d+)"[^>]*>/g,(tag,id,ext,w,h)=>{
             const input=id+'.'+ext, cover=id+'.webp', film=id+'.mp4'
             before+=size(input)
@@ -73,7 +80,7 @@ jobs:
             console.log(id, size(input), size(film), seconds)
             return '<div class="clip">'+img+'<video data-src="'+film+'" muted playsinline loop preload="none" aria-hidden="true"></video><button hidden aria-label="영상 재생">▶</button></div>'
           })
-          if(count!==22 || html.includes('.gif'))throw Error('Unexpected media list')
+          if(count!==21 || html.includes('.gif'))throw Error('Unexpected media list')
           html=html.replace('</head>',`<style>
           .clip{position:relative}
           video{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:0;pointer-events:none}
